@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Flashcards</title>
+  <style>
+    :root{
+      --bg:#0b0d12;
+      --card:#0f1219;
+      --ink:#e9eefc;
+      --muted:#9fb3ff;
+      --blue:#2d6bff;
+      --blue-2:#00b1ff;
+      --ring: 0 0 0 2px rgba(45,107,255,.45), 0 10px 30px rgba(0,177,255,.15), inset 0 0 0 1px rgba(159,179,255,.15);
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      background: radial-gradient(1200px 800px at 70% -10%, rgba(0,177,255,.12), transparent 60%),
+                  radial-gradient(900px 600px at -10% 110%, rgba(45,107,255,.18), transparent 60%),
+                  var(--bg);
+      color:var(--ink);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      -webkit-font-smoothing:antialiased;
+      display:grid;
+      place-items:center;
+      padding:24px;
+    }
+
+    .wrap{
+      width:min(1400px, 100%);
+    }
+
+    .grid{
+      display:grid;
+      gap:18px;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    }
+
+    .card{
+      position:relative;
+      height:170px;
+      perspective:1000px;
+      isolation:isolate;
+    }
+
+    .card button{
+      appearance:none;
+      -webkit-appearance:none;
+      cursor:pointer;
+      border:0;
+      padding:0;
+      background:transparent;
+      width:100%;
+      height:100%;
+      position:relative;
+      outline:none;
+    }
+
+    .face{
+      position:absolute;
+      inset:0;
+      background: linear-gradient(180deg, rgba(17,22,33,.9), rgba(12,15,23,.96)) padding-box,
+                  radial-gradient(120% 120% at 110% -10%, rgba(0,177,255,.35), rgba(45,107,255,.35), transparent 70%) border-box;
+      border:1px solid rgba(159,179,255,.12);
+      border-radius:14px;
+      box-shadow: var(--ring);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      text-align:center;
+      padding:18px;
+      backface-visibility:hidden;
+      transform-style:preserve-3d;
+      transition: transform .65s cubic-bezier(.2,.8,.2,1), box-shadow .35s ease, border-color .35s ease;
+      will-change: transform;
+    }
+
+    .front{
+      color:var(--ink);
+      font-weight:700;
+      letter-spacing:.2px;
+      font-size:1.05rem;
+      text-shadow: 0 1px 0 rgba(0,0,0,.25);
+    }
+
+    .back{
+      transform: rotateY(180deg);
+      color:var(--muted);
+      font-weight:600;
+      font-size:.98rem;
+    }
+
+    /* Flip state */
+    .card[data-flipped="true"] .front{ transform: rotateY(180deg); }
+    .card[data-flipped="true"] .back{ transform: rotateY(360deg); }
+
+    /* Hover/active motion */
+    .card:hover .face{
+      box-shadow: 0 0 0 2px rgba(45,107,255,.5), 0 14px 40px rgba(0,177,255,.22), inset 0 0 0 1px rgba(159,179,255,.18);
+      border-color: rgba(159,179,255,.22);
+    }
+    .card:active .face{ transform: translateZ(0) scale(.995); }
+
+    /* Subtle tilt on pointer move (JS drives CSS vars) */
+    .face{
+      transform: rotateY(var(--ry,0deg)) rotateX(var(--rx,0deg)) translateZ(0);
+    }
+    .card[data-flipped="true"] .front{
+      transform: rotateY(calc(180deg + var(--ry,0deg))) rotateX(var(--rx,0deg));
+    }
+    .card[data-flipped="true"] .back{
+      transform: rotateY(calc(360deg + var(--ry,0deg))) rotateX(var(--rx,0deg));
+    }
+
+    /* Focus ring */
+    .card button:focus-visible .face{
+      box-shadow: 0 0 0 2px rgba(0,177,255,.75), 0 0 0 6px rgba(0,177,255,.2), inset 0 0 0 1px rgba(159,179,255,.22);
+    }
+
+    /* Responsive sizing */
+    @media (max-width: 520px){
+      .grid{ gap:14px; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+      .card{ height:150px; }
+      .front{ font-size:1rem; }
+      .back{ font-size:.96rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce){
+      .face, .card:active .face{ transition:none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="grid" id="grid" aria-live="polite"></div>
+  </div>
+
+  <script>
+    // Spanish -> English pairs (from the provided list)
+    const DATA = [
+      // Los verbos reflexivos
+      {es:"acostarse (ue)", en:"to go to bed"},
+      {es:"afeitarse", en:"to shave"},
+      {es:"bañarse", en:"to bathe"},
+      {es:"cepillarse el pelo", en:"to brush one’s hair"},
+      {es:"cepillarse los dientes", en:"to brush one’s teeth"},
+      {es:"despertarse (ie)", en:"to wake up"},
+      {es:"dormirse (ue)", en:"to go to sleep; to fall asleep"},
+      {es:"ducharse", en:"to shower; to take a shower"},
+      {es:"enojarse (con)", en:"to get angry (with)"},
+      {es:"lavarse la cara", en:"to wash one’s face"},
+      {es:"lavarse las manos", en:"to wash one’s hands"},
+      {es:"levantarse", en:"to get up"},
+      {es:"maquillarse", en:"to put on makeup"},
+      {es:"peinarse", en:"to comb one’s hair"},
+      {es:"ponerse", en:"to put on"},
+      {es:"preocuparse (por)", en:"to worry (about)"},
+      {es:"probarse (ue)", en:"to try on"},
+      {es:"quedarse", en:"to stay; to remain"},
+      {es:"quitarse", en:"to take off"},
+      {es:"secarse", en:"to dry (oneself)"},
+      {es:"vestirse (i)", en:"to get dressed"},
+
+      // Palabras de secuencia
+      {es:"antes (de)", en:"before"},
+      {es:"después", en:"afterward; then"},
+      {es:"después (de)", en:"after"},
+      {es:"luego", en:"then"},
+      {es:"más tarde", en:"later (on)"},
+      {es:"por último", en:"finally"},
+
+      // Palabras indefinidas y negativas
+      {es:"algo", en:"something; anything"},
+      {es:"alguien", en:"someone; anyone"},
+      {es:"alguno/a(s), algún", en:"some; any"},
+      {es:"jamás", en:"never; not ever"},
+      {es:"nada", en:"nothing; not anything"},
+      {es:"nadie", en:"no one; nobody; not anyone"},
+      {es:"ninguno/a, ningún", en:"no; none; not any"},
+      {es:"nunca", en:"never; not ever"},
+      {es:"o... o", en:"either... or"},
+      {es:"tampoco", en:"neither; not either"},
+      {es:"siempre", en:"always"},
+
+      // Verbos similares a gustar
+      {es:"aburrir", en:"to bore"},
+      {es:"encantar", en:"to like very much; to love (inanimate objects)"},
+      {es:"faltar", en:"to lack; to need"},
+      {es:"fascinar", en:"to fascinate; to like very much"},
+      {es:"importar", en:"to be important to; to matter"},
+      {es:"interesar", en:"to be interesting to; to interest"},
+      {es:"molestar", en:"to bother; to annoy"},
+      {es:"quedar", en:"to be left over; to fit (clothing)"},
+
+      // Palabras adicionales
+      {es:"el despertador", en:"alarm clock"},
+      {es:"las pantuflas", en:"slippers"},
+      {es:"la rutina diaria", en:"daily routine"},
+      {es:"por la tarde", en:"in the afternoon; in the evening"},
+      {es:"por la noche", en:"at night"},
+
+      // En el baño
+      {es:"el baño; el cuarto de baño", en:"bathroom"},
+      {es:"la crema de afeitar", en:"shaving cream"},
+      {es:"el espejo", en:"mirror"},
+      {es:"el inodoro", en:"toilet"},
+      {es:"el jabón", en:"soap"},
+      {es:"el lavabo", en:"sink"},
+      {es:"el maquillaje", en:"makeup"},
+      {es:"la pasta de dientes", en:"toothpaste"},
+      {es:"la toalla", en:"towel"}
+    ];
+
+    // Fisher-Yates shuffle (keeps the view fresh each load)
+    function shuffle(arr){
+      const a = arr.slice();
+      for(let i=a.length-1;i>0;i--){
+        const j = Math.floor(Math.random()*(i+1));
+        [a[i],a[j]]=[a[j],a[i]];
+      }
+      return a;
+    }
+
+    const grid = document.getElementById('grid');
+
+    function cardTemplate(item, idx){
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.setAttribute('data-index', idx);
+      card.setAttribute('data-flipped', 'false');
+
+      const btn = document.createElement('button');
+      btn.setAttribute('aria-label', `Flashcard ${idx+1}`);
+      btn.setAttribute('title', 'Flip');
+
+      const front = document.createElement('div');
+      front.className = 'face front';
+      front.textContent = item.es;
+
+      const back = document.createElement('div');
+      back.className = 'face back';
+      back.textContent = item.en;
+
+      btn.appendChild(front);
+      btn.appendChild(back);
+      card.appendChild(btn);
+
+      // Flip on click or Enter/Space
+      btn.addEventListener('click', () => {
+        const f = card.getAttribute('data-flipped') === 'true';
+        card.setAttribute('data-flipped', String(!f));
+      });
+
+      btn.addEventListener('keydown', (e) => {
+        if(e.key === 'Enter' || e.key === ' '){
+          e.preventDefault();
+          btn.click();
+        }
+      });
+
+      // Subtle tilt with pointer
+      let rect;
+      function setTilt(e){
+        rect = rect || card.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / rect.width;   // 0..1
+        const y = (e.clientY - rect.top) / rect.height;   // 0..1
+        const rx = (0.5 - y) * 6; // max tilt
+        const ry = (x - 0.5) * 8;
+        card.style.setProperty('--rx', rx.toFixed(2)+'deg');
+        card.style.setProperty('--ry', ry.toFixed(2)+'deg');
+      }
+      function resetTilt(){
+        card.style.setProperty('--rx','0deg');
+        card.style.setProperty('--ry','0deg');
+        rect = null;
+      }
+      card.addEventListener('pointermove', setTilt);
+      card.addEventListener('pointerleave', resetTilt);
+      card.addEventListener('pointerdown', e => { e.currentTarget.setPointerCapture(e.pointerId); });
+      card.addEventListener('pointerup', resetTilt);
+
+      return card;
+    }
+
+    // Render
+    const items = shuffle(DATA);
+    const frag = document.createDocumentFragment();
+    items.forEach((item, i) => frag.appendChild(cardTemplate(item, i)));
+    grid.appendChild(frag);
+  </script>
+</body>
+</html>
